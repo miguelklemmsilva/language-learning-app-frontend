@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { readError } from "../../api/client";
 import { verifySentence } from "../../api/practiceService";
 import { PrimaryButton } from "../ui/PrimaryButton";
 import { AlignedPrompt } from "./AlignedPrompt";
+import { HighlightedSentence } from "./HighlightedSentence";
 import { AnswerField } from "./AnswerField";
 import { VerifySentenceResponse } from "../../types/api";
 import { LessonOutcome, PracticeSentence } from "../../types/practice";
+
+type TranslationVerdict = "correct" | "incorrect" | "technicallyCorrect";
+type VerdictTone = "bad" | "warn" | "good";
 
 type TranslationQuestionProps = {
   sentence: PracticeSentence;
@@ -28,6 +32,7 @@ export function TranslationQuestion({
   const [gaveUp, setGaveUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const prompt = sentence.translation?.trim();
+  const verdict = verdictOf(result);
 
   async function submit() {
     if (!answer.trim() || checking) return;
@@ -48,34 +53,18 @@ export function TranslationQuestion({
     setResult({ verdict: "incorrect", isCorrect: false, explanation: null });
   }
 
-  const verdict = result?.verdict ?? (result?.isCorrect ? "correct" : "incorrect");
-  const tone = verdict === "incorrect" ? "bad" : verdict === "technicallyCorrect" ? "warn" : "good";
-  const title = gaveUp
-    ? "I don’t know"
-    : verdict === "technicallyCorrect"
-      ? "Technically correct"
-      : verdict === "correct"
-        ? "Correct"
-        : "Not quite";
-
   return (
     <div className="stack">
       <div className="stack-tight">
         <p className="kicker accent">Translation</p>
         <p className="help">Translate into {sentence.language}.</p>
       </div>
-      {prompt ? (
-        <AlignedPrompt
-          translation={prompt}
-          original={sentence.original}
-          alignment={sentence.alignment}
-          language={sentence.language}
-          onWordAdded={onWordAdded}
-          onWordRevision={onWordRevision}
-        />
-      ) : (
-        <p className="sentence">{sentence.original}</p>
-      )}
+      <TranslationSource
+        sentence={sentence}
+        prompt={prompt}
+        onWordAdded={onWordAdded}
+        onWordRevision={onWordRevision}
+      />
       <AnswerField
         value={answer}
         onChange={setAnswer}
@@ -84,41 +73,186 @@ export function TranslationQuestion({
         placeholder={`Write it in ${sentence.language}`}
         onSubmit={() => void submit()}
       />
-      {error ? <p className="bad-text">{error}</p> : null}
-      {result ? (
-        <div className={`feedback ${tone}`}>
-          <h2 className={tone === "bad" ? "bad-text" : tone === "warn" ? "warn-text" : "good-text"}>{title}</h2>
-          <p className="sentence" style={{ fontSize: 20 }}>
-            {sentence.original}
-          </p>
-          {result.explanation ? <p>{result.explanation}</p> : null}
-        </div>
-      ) : null}
-      {gaveUp ? (
-        <PrimaryButton label="Continue" onClick={() => onGrade("unknown")} />
-      ) : result ? (
-        <div className="stack-tight">
-          {verdict === "incorrect" ? (
-            <PrimaryButton label="Try again later" onClick={() => onGrade("again")} />
-          ) : (
-            <PrimaryButton label="Continue" onClick={() => onGrade("correct")} />
-          )}
-          {verdict === "incorrect" ? (
-            <PrimaryButton label="Skip" tone="quiet" onClick={() => onGrade("skip")} />
-          ) : null}
-          {verdict === "technicallyCorrect" ? (
-            <PrimaryButton label="Count as incorrect" tone="quiet" onClick={() => onGrade("again")} />
-          ) : null}
-        </div>
-      ) : (
-        <div className="stack-tight">
-          <PrimaryButton label="Check" onClick={() => void submit()} disabled={!answer.trim()} loading={checking} />
-          <PrimaryButton label="I don’t know" tone="quiet" onClick={giveUp} disabled={checking} />
-          {canComeBackLater ? (
-            <PrimaryButton label="Come back later" tone="quiet" onClick={() => onGrade("later")} disabled={checking} />
-          ) : null}
-        </div>
-      )}
+      <CheckError message={error} />
+      <TranslationFeedback result={result} gaveUp={gaveUp} sentence={sentence} />
+      <TranslationActions
+        gaveUp={gaveUp}
+        result={result}
+        verdict={verdict}
+        answer={answer}
+        checking={checking}
+        canComeBackLater={canComeBackLater}
+        onSubmit={() => void submit()}
+        onGiveUp={giveUp}
+        onGrade={onGrade}
+      />
+    </div>
+  );
+}
+
+function verdictOf(result: VerifySentenceResponse | null): TranslationVerdict {
+  if (result?.verdict) return result.verdict;
+  if (result?.isCorrect) return "correct";
+  return "incorrect";
+}
+
+function verdictTone(verdict: TranslationVerdict): VerdictTone {
+  if (verdict === "incorrect") return "bad";
+  if (verdict === "technicallyCorrect") return "warn";
+  return "good";
+}
+
+function verdictTitle(gaveUp: boolean, verdict: TranslationVerdict) {
+  if (gaveUp) return "I don’t know";
+  if (verdict === "technicallyCorrect") return "Technically correct";
+  if (verdict === "correct") return "Correct";
+  return "Not quite";
+}
+
+function TranslationSource({
+  sentence,
+  prompt,
+  onWordAdded,
+  onWordRevision,
+}: {
+  sentence: PracticeSentence;
+  prompt?: string;
+  onWordAdded?: (word: string) => void;
+  onWordRevision?: (word: string) => void;
+}) {
+  if (prompt) {
+    return (
+      <AlignedPrompt
+        translation={prompt}
+        original={sentence.original}
+        alignment={sentence.alignment}
+        focusStart={sentence.focusStart}
+        focusLength={sentence.focusLength}
+        language={sentence.language}
+        onWordAdded={onWordAdded}
+        onWordRevision={onWordRevision}
+      />
+    );
+  }
+  return (
+    <HighlightedSentence
+      text={sentence.original}
+      focusStart={sentence.focusStart}
+      focusLength={sentence.focusLength}
+    />
+  );
+}
+
+function CheckError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p className="bad-text">{message}</p>;
+}
+
+function TranslationFeedback({
+  result,
+  gaveUp,
+  sentence,
+}: {
+  result: VerifySentenceResponse | null;
+  gaveUp: boolean;
+  sentence: PracticeSentence;
+}) {
+  if (!result) return null;
+  const tone = verdictTone(verdictOf(result));
+  return (
+    <VerdictBox tone={tone}>
+      <VerdictHeading tone={tone} title={verdictTitle(gaveUp, verdictOf(result))} />
+      <HighlightedSentence
+        text={sentence.original}
+        focusStart={sentence.focusStart}
+        focusLength={sentence.focusLength}
+        style={{ fontSize: 20 }}
+      />
+      <Explanation text={result.explanation} />
+    </VerdictBox>
+  );
+}
+
+function VerdictBox({ tone, children }: { tone: VerdictTone; children: ReactNode }) {
+  if (tone === "bad") return <div className="feedback bad">{children}</div>;
+  if (tone === "warn") return <div className="feedback warn">{children}</div>;
+  return <div className="feedback good">{children}</div>;
+}
+
+function VerdictHeading({ tone, title }: { tone: VerdictTone; title: string }) {
+  if (tone === "bad") return <h2 className="bad-text">{title}</h2>;
+  if (tone === "warn") return <h2 className="warn-text">{title}</h2>;
+  return <h2 className="good-text">{title}</h2>;
+}
+
+function Explanation({ text }: { text?: string | null }) {
+  if (!text) return null;
+  return <p>{text}</p>;
+}
+
+function TranslationActions({
+  gaveUp,
+  result,
+  verdict,
+  answer,
+  checking,
+  canComeBackLater,
+  onSubmit,
+  onGiveUp,
+  onGrade,
+}: {
+  gaveUp: boolean;
+  result: VerifySentenceResponse | null;
+  verdict: TranslationVerdict;
+  answer: string;
+  checking: boolean;
+  canComeBackLater: boolean;
+  onSubmit: () => void;
+  onGiveUp: () => void;
+  onGrade: (outcome: LessonOutcome) => void;
+}) {
+  if (gaveUp) return <PrimaryButton label="Continue" onClick={() => onGrade("unknown")} />;
+  if (result) return <GradedTranslation verdict={verdict} onGrade={onGrade} />;
+  return (
+    <div className="stack-tight">
+      <PrimaryButton label="Check" onClick={onSubmit} disabled={!answer.trim()} loading={checking} />
+      <PrimaryButton label="I don’t know" tone="quiet" onClick={onGiveUp} disabled={checking} />
+      <ComeBackLater visible={canComeBackLater} disabled={checking} onPress={() => onGrade("later")} />
+    </div>
+  );
+}
+
+function ComeBackLater({ visible, disabled, onPress }: { visible: boolean; disabled: boolean; onPress: () => void }) {
+  if (!visible) return null;
+  return <PrimaryButton label="Come back later" tone="quiet" onClick={onPress} disabled={disabled} />;
+}
+
+function GradedTranslation({
+  verdict,
+  onGrade,
+}: {
+  verdict: TranslationVerdict;
+  onGrade: (outcome: LessonOutcome) => void;
+}) {
+  if (verdict === "incorrect") {
+    return (
+      <div className="stack-tight">
+        <PrimaryButton label="Try again later" onClick={() => onGrade("again")} />
+        <PrimaryButton label="Skip" tone="quiet" onClick={() => onGrade("skip")} />
+      </div>
+    );
+  }
+  if (verdict === "technicallyCorrect") {
+    return (
+      <div className="stack-tight">
+        <PrimaryButton label="Continue" onClick={() => onGrade("correct")} />
+        <PrimaryButton label="Count as incorrect" tone="quiet" onClick={() => onGrade("again")} />
+      </div>
+    );
+  }
+  return (
+    <div className="stack-tight">
+      <PrimaryButton label="Continue" onClick={() => onGrade("correct")} />
     </div>
   );
 }

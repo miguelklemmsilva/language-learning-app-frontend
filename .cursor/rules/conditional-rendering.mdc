@@ -1,0 +1,23 @@
+---
+description: Render branches are components that return with if, not ternaries
+globs: "**/*.tsx"
+alwaysApply: false
+---
+
+# Conditional rendering
+
+When a screen chooses what to show, put that choice in a component that returns early with `if`. Do not pick elements, labels, class names, or styles with `? :`.
+
+```tsx
+function PracticeStage({ status }: { status: Status }) {
+  if (status === "loading") return <WritingSentences />;
+  if (status === "error") return <ErrorStage />;
+  return <ReadyStage />;
+}
+```
+
+- Mutually exclusive states are separate components (correct vs missed, live streak vs quiet streak).
+- Flags that can both be true stay independent. An owned word that is still saving renders both the success treatment and the spinner.
+- Call hooks before any early return.
+- `?.` and `??` are for missing values. Keep them.
+- Copy, scoring, and API helpers may branch when they pick a value. A ternary inside a component file still becomes an `if`.

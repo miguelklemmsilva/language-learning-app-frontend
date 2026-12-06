@@ -170,6 +170,43 @@ a {
   line-height: 1;
 }
 
+.streak-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 12px 14px;
+  color: var(--muted);
+}
+
+.streak-strip.live {
+  background: color-mix(in srgb, var(--warning) 14%, var(--card));
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  color: var(--warning);
+}
+
+.streak-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.streak-copy strong {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.streak-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
 .language-card {
   background: var(--card);
   border: 2px solid var(--border);
@@ -478,9 +515,28 @@ a {
   text-align: start;
 }
 
+.hint-word.practice-word {
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
 .hint-word.open {
   background: var(--primary);
+  border-color: var(--primary);
   color: #1a1022;
+}
+
+.practice-word {
+  color: inherit;
+  background: color-mix(in srgb, var(--primary) 28%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.sentence .practice-word,
+.prompt-word.practice-word {
+  border-radius: 0.18em;
+  padding: 0 0.08em;
 }
 
 .good-text {

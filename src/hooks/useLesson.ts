@@ -3,9 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { fetchSentences, finishLesson, saveSentenceAudio } from "../api/practiceService";
 import { readError } from "../api/client";
 import { canStoreSpeech, forgetSpeech, prepareSpeech } from "../lib/speech";
+import { localPracticeDay } from "../lib/streak";
 import { sameWord } from "../lib/words";
 import { ExerciseType, LessonOutcome, PracticeSentence } from "../types/practice";
-import { Sentence, UserLanguage } from "../types/api";
+import { Sentence, Streak, UserLanguage, UserResponse } from "../types/api";
 
 const ORDER: ExerciseType[] = ["translation", "speaking", "listening"];
 
@@ -43,6 +44,15 @@ function nextIndex(items: PracticeSentence[], current: number) {
   return -1;
 }
 
+function wordExercises(items: PracticeSentence[], word: string) {
+  return items.filter((item) => sameWord(item.word, word));
+}
+
+function wordMastered(items: PracticeSentence[], word: string) {
+  const exercises = wordExercises(items, word);
+  return exercises.length > 0 && exercises.every((item) => item.correct);
+}
+
 function toPractice(sentence: Sentence, type: ExerciseType): PracticeSentence {
   return {
     original: sentence.original,
@@ -50,6 +60,8 @@ function toPractice(sentence: Sentence, type: ExerciseType): PracticeSentence {
     translation: sentence.translation,
     language: sentence.language,
     alignment: sentence.alignment,
+    focusStart: sentence.focusStart,
+    focusLength: sentence.focusLength,
     country: sentence.country,
     voice: sentence.voice,
     voiceContentType: sentence.voiceContentType,
@@ -85,6 +97,7 @@ export function useLesson(language: UserLanguage | undefined) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [finishError, setFinishError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [streak, setStreak] = useState<Streak | null>(null);
   const [sentences, setSentences] = useState<PracticeSentence[]>([]);
   const [addedWords, setAddedWords] = useState<string[]>([]);
   const [revisionWords, setRevisionWords] = useState<string[]>([]);
@@ -95,6 +108,8 @@ export function useLesson(language: UserLanguage | undefined) {
   const languageRef = useRef(language);
   languageRef.current = language;
   const grading = useRef(false);
+  const savedWords = useRef(new Set<string>());
+  const pendingSaves = useRef<Promise<unknown>[]>([]);
   const lessonKey = language
     ? `${language.language}:${language.country}:${language.proficiency}:${language.translation}:${language.listening}:${language.speaking}`
     : "";
@@ -110,6 +125,8 @@ export function useLesson(language: UserLanguage | undefined) {
     const types = enabledTypes(activeLanguage);
 
     async function load() {
+      savedWords.current.clear();
+      pendingSaves.current = [];
       if (types.length === 0) {
         setStatus("error");
         setErrorMessage("Turn on at least one exercise in Settings.");
@@ -129,6 +146,7 @@ export function useLesson(language: UserLanguage | undefined) {
         setSpeechHost(response.speechHost);
         setAddedWords([]);
         setRevisionWords([]);
+        setStreak(null);
         setSentences(source.flatMap((sentence) => types.map((type) => toPractice(sentence, type))));
         setIndex(0);
         setAttempt(0);
@@ -185,7 +203,25 @@ export function useLesson(language: UserLanguage | undefined) {
     setSaving(true);
     setFinishError(null);
     try {
-      await finishLesson(items);
+      await Promise.all(pendingSaves.current.splice(0));
+      const remaining = items.filter((item) => !savedWords.current.has(item.word));
+      const result = await finishLesson(remaining, localPracticeDay());
+      const recorded = result.streak;
+      if (recorded) {
+        setStreak(recorded);
+        queryClient.setQueryData<UserResponse>(["user"], (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            user: {
+              ...current.user,
+              currentStreak: recorded.current,
+              longestStreak: recorded.longest,
+              lastPracticeDay: recorded.lastPracticeDay,
+            },
+          };
+        });
+      }
       masteredClips(items).forEach((clip) => forgetSpeech(clip.original, clip.country));
       await queryClient.invalidateQueries({ queryKey: ["vocabulary"] });
       await queryClient.invalidateQueries({ queryKey: ["user"] });
@@ -222,6 +258,15 @@ export function useLesson(language: UserLanguage | undefined) {
       return { ...item, mistakes };
     });
     setSentences(next);
+    const word = next[index]?.word;
+    if (word && wordMastered(next, word) && !savedWords.current.has(word)) {
+      savedWords.current.add(word);
+      pendingSaves.current.push(
+        finishLesson(wordExercises(next, word)).catch(() => {
+          savedWords.current.delete(word);
+        })
+      );
+    }
     const following = nextIndex(next, index);
     if (following === -1) {
       setStatus("done");
@@ -243,6 +288,7 @@ export function useLesson(language: UserLanguage | undefined) {
     current: sentences[index],
     addedWords,
     revisionWords,
+    streak,
     noteAddedWord,
     noteRevisionWord,
     solved: sentences.filter((item) => item.correct).length,

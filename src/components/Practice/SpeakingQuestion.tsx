@@ -5,6 +5,8 @@ import { AppColors } from "../../constants/Colors";
 import { beginPronunciation, completePronunciation, playRecording, playSpeech, stopPlayback } from "../../lib/speech";
 import { PrimaryButton } from "../ui/PrimaryButton";
 import { Icon } from "../ui/Icon";
+import { HighlightedSentence } from "./HighlightedSentence";
+import { SentenceTranslation } from "./SentenceTranslation";
 import { LessonOutcome, PracticeSentence, PronunciationResult, PronunciationWord } from "../../types/practice";
 
 type SpeakingQuestionProps = {
@@ -13,6 +15,8 @@ type SpeakingQuestionProps = {
   speechHost: string;
   onGrade: (outcome: LessonOutcome) => void;
 };
+
+type RatingKey = (typeof ratings)[number]["key"];
 
 function wordColor(word: PronunciationWord, colors: AppColors) {
   if (word.errorType === "Omission") return colors.muted;
@@ -73,6 +77,16 @@ function matchesSentence(heard: string, target: string) {
   return expected.length > 0 && said === expected;
 }
 
+function scoresFor(result: PronunciationResult | null) {
+  if (!result) return null;
+  return {
+    pronunciation: result.pronScore,
+    accuracy: result.accuracy,
+    fluency: result.fluency,
+    completeness: result.completeness,
+  };
+}
+
 export function SpeakingQuestion({ sentence, token, speechHost, onGrade }: SpeakingQuestionProps) {
   const { colors } = useAppColors();
   const [playback, setPlayback] = useState<"sentence" | "mine" | null>(null);
@@ -83,10 +97,11 @@ export function SpeakingQuestion({ sentence, token, speechHost, onGrade }: Speak
   const [result, setResult] = useState<PronunciationResult | null>(null);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
-  const [openRating, setOpenRating] = useState<(typeof ratings)[number]["key"] | null>(null);
+  const [openRating, setOpenRating] = useState<RatingKey | null>(null);
   const stopping = useRef(false);
   const mounted = useRef(true);
   const passed = (result?.pronScore ?? 0) >= 60;
+  const scoreValues = scoresFor(result);
 
   useEffect(() => {
     mounted.current = true;
@@ -127,7 +142,10 @@ export function SpeakingQuestion({ sentence, token, speechHost, onGrade }: Speak
     } catch (playError) {
       setError(readError(playError));
     } finally {
-      setPlayback((current) => (current === "sentence" ? null : current));
+      setPlayback((current) => {
+        if (current === "sentence") return null;
+        return current;
+      });
     }
   }
 
@@ -145,7 +163,10 @@ export function SpeakingQuestion({ sentence, token, speechHost, onGrade }: Speak
     } catch (playError) {
       setError(readError(playError));
     } finally {
-      setPlayback((current) => (current === "mine" ? null : current));
+      setPlayback((current) => {
+        if (current === "mine") return null;
+        return current;
+      });
     }
   }
 
@@ -201,114 +222,307 @@ export function SpeakingQuestion({ sentence, token, speechHost, onGrade }: Speak
     }
   }
 
-  const scoreValues = result
-    ? {
-        pronunciation: result.pronScore,
-        accuracy: result.accuracy,
-        fluency: result.fluency,
-        completeness: result.completeness,
-      }
-    : null;
-
   return (
     <div className="stack">
       <div className="stack-tight">
-      <p className="kicker accent">Speaking</p>
-      <p className="help">
-        Listen, then say the sentence aloud. It finishes when you pause, or when the words match. You can also tap the microphone to stop.
-      </p>
+        <p className="kicker accent">Speaking</p>
+        <p className="help">
+          Listen, then say the sentence aloud. It finishes when you pause, or when the words match. You can also tap the microphone to stop.
+        </p>
       </div>
-      <p className="sentence">{sentence.original}</p>
-      {sentence.translation ? <p className="muted">{sentence.translation}</p> : null}
+      <HighlightedSentence text={sentence.original} focusStart={sentence.focusStart} focusLength={sentence.focusLength} />
+      <SentenceTranslation
+        original={sentence.original}
+        translation={sentence.translation}
+        alignment={sentence.alignment}
+        focusStart={sentence.focusStart}
+        focusLength={sentence.focusLength}
+      />
       <div className="controls">
-        <button
-          type="button"
-          className="round-button"
-          onClick={() => void listen()}
-          disabled={playback === "sentence" || preparing || recording || scoring}
-          aria-label="Play sentence"
-        >
-          {playback === "sentence" ? <span className="spinner small" /> : <Icon name="volume" size={28} />}
-        </button>
-        <button
-          type="button"
-          className={`mic-button ${preparing ? "preparing" : ""} ${recording ? "recording" : ""}`}
-          onClick={() => void (recording ? finishRecording() : beginRecording())}
-          disabled={preparing || scoring}
-          aria-label={recording ? "Stop recording" : "Start recording"}
-        >
-          {scoring ? (
-            <span className="spinner small on-primary" />
-          ) : (
-            <Icon name={recording ? "stop" : "mic"} size={34} />
-          )}
-        </button>
+        <PlaySentenceButton
+          playback={playback}
+          preparing={preparing}
+          recording={recording}
+          scoring={scoring}
+          onListen={() => void listen()}
+        />
+        <MicButton
+          preparing={preparing}
+          recording={recording}
+          scoring={scoring}
+          onFinish={() => void finishRecording()}
+          onBegin={() => void beginRecording()}
+        />
       </div>
-      {!result && heard ? <p className="heard">{heard}</p> : null}
-      <p className="center-note">
-        {preparing
-          ? "Getting the microphone ready…"
-          : recording
-            ? "Listening…"
-            : scoring
-              ? "Scoring your pronunciation…"
-              : "Tap the microphone and speak"}
+      <HeardLine result={result} heard={heard} />
+      <SpeakingStatus preparing={preparing} recording={recording} scoring={scoring} />
+      <ReplayButton
+        url={recordingUrl}
+        preparing={preparing}
+        recording={recording}
+        scoring={scoring}
+        playback={playback}
+        onReplay={() => void replay()}
+      />
+      <SpeakingError message={error} />
+      <ScorePanel
+        result={result}
+        scoreValues={scoreValues}
+        openRating={openRating}
+        colors={colors}
+        onToggle={(key) =>
+          setOpenRating((current) => {
+            if (current === key) return null;
+            return key;
+          })
+        }
+      />
+      <SpeakingActions result={result} passed={passed} onGrade={onGrade} onRetry={() => setResult(null)} />
+    </div>
+  );
+}
+
+function PlaySentenceButton({
+  playback,
+  preparing,
+  recording,
+  scoring,
+  onListen,
+}: {
+  playback: "sentence" | "mine" | null;
+  preparing: boolean;
+  recording: boolean;
+  scoring: boolean;
+  onListen: () => void;
+}) {
+  const busy = preparing || recording || scoring;
+  if (playback === "sentence") {
+    return (
+      <button type="button" className="round-button" disabled aria-label="Play sentence">
+        <span className="spinner small" />
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="round-button" onClick={onListen} disabled={busy} aria-label="Play sentence">
+      <Icon name="volume" size={28} />
+    </button>
+  );
+}
+
+function micClass(preparing: boolean, recording: boolean) {
+  const names = ["mic-button"];
+  if (preparing) names.push("preparing");
+  if (recording) names.push("recording");
+  return names.join(" ");
+}
+
+function micLabel(recording: boolean) {
+  if (recording) return "Stop recording";
+  return "Start recording";
+}
+
+function MicButton({
+  preparing,
+  recording,
+  scoring,
+  onFinish,
+  onBegin,
+}: {
+  preparing: boolean;
+  recording: boolean;
+  scoring: boolean;
+  onFinish: () => void;
+  onBegin: () => void;
+}) {
+  function press() {
+    if (recording) {
+      onFinish();
+      return;
+    }
+    onBegin();
+  }
+  return (
+    <button
+      type="button"
+      className={micClass(preparing, recording)}
+      onClick={press}
+      disabled={preparing || scoring}
+      aria-label={micLabel(recording)}
+    >
+      <MicIcon scoring={scoring} recording={recording} />
+    </button>
+  );
+}
+
+function MicIcon({ scoring, recording }: { scoring: boolean; recording: boolean }) {
+  if (scoring) return <span className="spinner small on-primary" />;
+  if (recording) return <Icon name="stop" size={34} />;
+  return <Icon name="mic" size={34} />;
+}
+
+function HeardLine({ result, heard }: { result: PronunciationResult | null; heard: string }) {
+  if (result || !heard) return null;
+  return <p className="heard">{heard}</p>;
+}
+
+function SpeakingStatus({ preparing, recording, scoring }: { preparing: boolean; recording: boolean; scoring: boolean }) {
+  if (preparing) return <p className="center-note">Getting the microphone ready…</p>;
+  if (recording) return <p className="center-note">Listening…</p>;
+  if (scoring) return <p className="center-note">Scoring your pronunciation…</p>;
+  return <p className="center-note">Tap the microphone and speak</p>;
+}
+
+function ReplayButton({
+  url,
+  preparing,
+  recording,
+  scoring,
+  playback,
+  onReplay,
+}: {
+  url: string | null;
+  preparing: boolean;
+  recording: boolean;
+  scoring: boolean;
+  playback: "sentence" | "mine" | null;
+  onReplay: () => void;
+}) {
+  if (!url || preparing || recording || scoring) return null;
+  if (playback === "mine") {
+    return (
+      <button type="button" className="replay" onClick={onReplay}>
+        <Icon name="stop" size={18} />
+        Playing what you said…
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="replay" onClick={onReplay}>
+      <Icon name="play" size={18} />
+      Play what you said
+    </button>
+  );
+}
+
+function SpeakingError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p className="bad-text" style={{ textAlign: "center" }}>{message}</p>;
+}
+
+function ScorePanel({
+  result,
+  scoreValues,
+  openRating,
+  colors,
+  onToggle,
+}: {
+  result: PronunciationResult | null;
+  scoreValues: ReturnType<typeof scoresFor>;
+  openRating: RatingKey | null;
+  colors: AppColors;
+  onToggle: (key: RatingKey) => void;
+}) {
+  if (!result || !scoreValues) return null;
+  return (
+    <div className="feedback">
+      <p className="sentence" style={{ fontSize: 22 }}>
+        {result.words.map((word, index) => (
+          <ScoredWord
+            key={`${word.text}-${index}`}
+            word={word}
+            last={index === result.words.length - 1}
+            color={wordColor(word, colors)}
+          />
+        ))}
       </p>
-      {recordingUrl && !preparing && !recording && !scoring ? (
-        <button type="button" className="replay" onClick={() => void replay()}>
-          <Icon name={playback === "mine" ? "stop" : "play"} size={18} />
-          {playback === "mine" ? "Playing what you said…" : "Play what you said"}
-        </button>
-      ) : null}
-      {error ? <p className="bad-text" style={{ textAlign: "center" }}>{error}</p> : null}
-      {result && scoreValues ? (
-        <div className="feedback">
-          <p className="sentence" style={{ fontSize: 22 }}>
-            {result.words.map((word, index) => (
-              <span key={`${word.text}-${index}`} style={{ color: wordColor(word, colors) }}>
-                {word.text}
-                {index < result.words.length - 1 ? " " : ""}
-              </span>
-            ))}
-          </p>
-          <div className="stack">
-            {ratings.map((rating) => {
-              const value = scoreValues[rating.key];
-              const open = openRating === rating.key;
-              return (
-                <button
-                  key={rating.key}
-                  type="button"
-                  className="rating"
-                  aria-expanded={open}
-                  onClick={() => setOpenRating((current) => (current === rating.key ? null : rating.key))}
-                >
-                  <b style={{ color: scoreColor(value, colors) }}>{value}</b>
-                  <span className="rating-copy">
-                    <span className="rating-title">
-                      {rating.label}
-                      <Icon name="help" size={18} />
-                    </span>
-                    {open ? <span className="help">{rating.detail}</span> : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-      {result ? (
-        <div className="stack-tight">
-          {passed ? (
-            <PrimaryButton label="Continue" onClick={() => onGrade("correct")} />
-          ) : (
-            <>
-              <PrimaryButton label="Try again" onClick={() => setResult(null)} />
-              <PrimaryButton label="Skip" tone="quiet" onClick={() => onGrade("skip")} />
-            </>
-          )}
-        </div>
-      ) : null}
+      <div className="stack">
+        {ratings.map((rating) => (
+          <RatingButton
+            key={rating.key}
+            label={rating.label}
+            detail={rating.detail}
+            value={scoreValues[rating.key]}
+            open={openRating === rating.key}
+            color={scoreColor(scoreValues[rating.key], colors)}
+            onPress={() => onToggle(rating.key)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ScoredWord({ word, last, color }: { word: PronunciationWord; last: boolean; color: string }) {
+  if (last) return <span style={{ color }}>{word.text}</span>;
+  return <span style={{ color }}>{word.text} </span>;
+}
+
+function RatingButton({
+  label,
+  detail,
+  value,
+  open,
+  color,
+  onPress,
+}: {
+  label: string;
+  detail: string;
+  value: number;
+  open: boolean;
+  color: string;
+  onPress: () => void;
+}) {
+  if (open) {
+    return (
+      <button type="button" className="rating" aria-expanded onClick={onPress}>
+        <b style={{ color }}>{value}</b>
+        <span className="rating-copy">
+          <span className="rating-title">
+            {label}
+            <Icon name="help" size={18} />
+          </span>
+          <span className="help">{detail}</span>
+        </span>
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="rating" aria-expanded={false} onClick={onPress}>
+      <b style={{ color }}>{value}</b>
+      <span className="rating-copy">
+        <span className="rating-title">
+          {label}
+          <Icon name="help" size={18} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function SpeakingActions({
+  result,
+  passed,
+  onGrade,
+  onRetry,
+}: {
+  result: PronunciationResult | null;
+  passed: boolean;
+  onGrade: (outcome: LessonOutcome) => void;
+  onRetry: () => void;
+}) {
+  if (!result) return null;
+  if (passed) {
+    return (
+      <div className="stack-tight">
+        <PrimaryButton label="Continue" onClick={() => onGrade("correct")} />
+      </div>
+    );
+  }
+  return (
+    <div className="stack-tight">
+      <PrimaryButton label="Try again" onClick={onRetry} />
+      <PrimaryButton label="Skip" tone="quiet" onClick={() => onGrade("skip")} />
     </div>
   );
 }

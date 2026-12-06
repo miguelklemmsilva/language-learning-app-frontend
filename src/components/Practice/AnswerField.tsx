@@ -69,37 +69,108 @@ export function AnswerField({
           }
         }}
       />
-      {characters.length > 0 ? (
-        <div className="accent-row">
-          <button
-            type="button"
-            className={uppercase ? "chip selected accent-key" : "chip accent-key"}
-            aria-pressed={uppercase}
-            aria-label={uppercase ? "Use lowercase accents" : "Use uppercase accents"}
-            disabled={disabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setUppercase((current) => !current)}
-          >
-            {uppercase ? "abc" : "ABC"}
-          </button>
-          {characters.map((character) => {
-            const shown = uppercase ? character.toUpperCase() : character;
-            return (
-              <button
-                key={character}
-                type="button"
-                className="chip accent-key"
-                disabled={disabled}
-                aria-label={`Insert ${shown}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => insert(shown)}
-              >
-                {shown}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
+      <AccentBar
+        characters={characters}
+        uppercase={uppercase}
+        disabled={disabled}
+        onToggle={() => setUppercase((current) => !current)}
+        onInsert={insert}
+      />
     </div>
+  );
+}
+
+function AccentBar({
+  characters,
+  uppercase,
+  disabled,
+  onToggle,
+  onInsert,
+}: {
+  characters: string[];
+  uppercase: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+  onInsert: (character: string) => void;
+}) {
+  if (characters.length === 0) return null;
+  return (
+    <div className="accent-row">
+      <CaseToggle uppercase={uppercase} disabled={disabled} onToggle={onToggle} />
+      {characters.map((character) => (
+        <AccentKey key={character} character={character} uppercase={uppercase} disabled={disabled} onInsert={onInsert} />
+      ))}
+    </div>
+  );
+}
+
+function CaseToggle({ uppercase, disabled, onToggle }: { uppercase: boolean; disabled: boolean; onToggle: () => void }) {
+  if (uppercase) {
+    return (
+      <button
+        type="button"
+        className="chip selected accent-key"
+        aria-pressed
+        aria-label="Use lowercase accents"
+        disabled={disabled}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onToggle}
+      >
+        abc
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="chip accent-key"
+      aria-pressed={false}
+      aria-label="Use uppercase accents"
+      disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onToggle}
+    >
+      ABC
+    </button>
+  );
+}
+
+function AccentKey({
+  character,
+  uppercase,
+  disabled,
+  onInsert,
+}: {
+  character: string;
+  uppercase: boolean;
+  disabled: boolean;
+  onInsert: (character: string) => void;
+}) {
+  if (uppercase) {
+    const shown = character.toUpperCase();
+    return (
+      <button
+        type="button"
+        className="chip accent-key"
+        disabled={disabled}
+        aria-label={`Insert ${shown}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onInsert(shown)}
+      >
+        {shown}
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="chip accent-key"
+      disabled={disabled}
+      aria-label={`Insert ${character}`}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onInsert(character)}
+    >
+      {character}
+    </button>
   );
 }

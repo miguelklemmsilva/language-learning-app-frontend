@@ -1,6 +1,10 @@
 import { PrimaryButton } from "../ui/PrimaryButton";
 import { Icon, IconName } from "../ui/Icon";
+import { HighlightedSentence } from "./HighlightedSentence";
+import { SentenceTranslation } from "./SentenceTranslation";
 import { PracticeSentence } from "../../types/practice";
+import { Streak } from "../../types/api";
+import { StreakStrip } from "../streak/StreakStrip";
 
 const ICONS: Record<PracticeSentence["type"], IconName> = {
   translation: "language",
@@ -13,6 +17,7 @@ type LessonCompleteProps = {
   addedWords: string[];
   revisionWords: string[];
   saving: boolean;
+  streak: Streak | null;
   error: string | null;
   onRetry: () => void;
   onDone: () => void;
@@ -23,6 +28,7 @@ export function LessonComplete({
   addedWords,
   revisionWords,
   saving,
+  streak,
   error,
   onRetry,
   onDone,
@@ -37,34 +43,70 @@ export function LessonComplete({
           {noMistakes} of {sentences.length} with no mistakes.
         </p>
       </div>
+      <CompletedStreak streak={streak} />
       <WordGroup title="Added" words={addedWords} />
       <WordGroup title="Needs revision" words={revisionWords} />
-      {error ? (
-        <div className="feedback bad">
-          <p className="bad-text">{error}</p>
-          <PrimaryButton label="Save progress" onClick={onRetry} loading={saving} />
-        </div>
-      ) : null}
+      <SaveFailure error={error} saving={saving} onRetry={onRetry} />
       {sentences.map((sentence, index) => (
-        <article key={`${sentence.type}-${sentence.word}-${index}`} className="summary-card">
-          <div className="spread">
-            <span className="status-row">
-              <Icon name={ICONS[sentence.type]} size={18} />
-              <strong>{sentence.word}</strong>
-            </span>
-            <span className={sentence.mistakes === 0 ? "good-text" : "warn-text"}>
-              {sentence.mistakes === 0
-                ? "No mistakes"
-                : `${sentence.mistakes} ${sentence.mistakes === 1 ? "miss" : "misses"}`}
-            </span>
-          </div>
-          <p style={{ margin: 0, fontWeight: 600 }}>{sentence.original}</p>
-          {sentence.translation ? <p className="muted">{sentence.translation}</p> : null}
-        </article>
+        <SentenceSummary key={`${sentence.type}-${sentence.word}-${index}`} sentence={sentence} />
       ))}
-      <PrimaryButton label={saving ? "Saving…" : "Back home"} onClick={onDone} disabled={saving && !error} />
+      <DoneButton saving={saving} failed={Boolean(error)} onDone={onDone} />
     </div>
   );
+}
+
+function CompletedStreak({ streak }: { streak: Streak | null }) {
+  if (!streak) return null;
+  return <StreakStrip streak={streak} />;
+}
+
+function SaveFailure({ error, saving, onRetry }: { error: string | null; saving: boolean; onRetry: () => void }) {
+  if (!error) return null;
+  return (
+    <div className="feedback bad">
+      <p className="bad-text">{error}</p>
+      <PrimaryButton label="Save progress" onClick={onRetry} loading={saving} />
+    </div>
+  );
+}
+
+function SentenceSummary({ sentence }: { sentence: PracticeSentence }) {
+  return (
+    <article className="summary-card">
+      <div className="spread">
+        <span className="status-row">
+          <Icon name={ICONS[sentence.type]} size={18} />
+          <strong>{sentence.word}</strong>
+        </span>
+        <MistakeCount mistakes={sentence.mistakes} />
+      </div>
+      <HighlightedSentence
+        text={sentence.original}
+        focusStart={sentence.focusStart}
+        focusLength={sentence.focusLength}
+        className=""
+        style={{ margin: 0, fontWeight: 600, fontSize: 16 }}
+      />
+      <SentenceTranslation
+        original={sentence.original}
+        translation={sentence.translation}
+        alignment={sentence.alignment}
+        focusStart={sentence.focusStart}
+        focusLength={sentence.focusLength}
+      />
+    </article>
+  );
+}
+
+function MistakeCount({ mistakes }: { mistakes: number }) {
+  if (mistakes === 0) return <span className="good-text">No mistakes</span>;
+  if (mistakes === 1) return <span className="warn-text">1 miss</span>;
+  return <span className="warn-text">{mistakes} misses</span>;
+}
+
+function DoneButton({ saving, failed, onDone }: { saving: boolean; failed: boolean; onDone: () => void }) {
+  if (saving) return <PrimaryButton label="Saving…" onClick={onDone} disabled={!failed} />;
+  return <PrimaryButton label="Back home" onClick={onDone} />;
 }
 
 function WordGroup({ title, words }: { title: string; words: string[] }) {

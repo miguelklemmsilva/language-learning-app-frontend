@@ -23,6 +23,15 @@ export interface User {
   userId: string;
   email?: string | null;
   activeLanguage?: Language | null;
+  currentStreak?: number;
+  longestStreak?: number;
+  lastPracticeDay?: string | null;
+}
+
+export interface Streak {
+  current: number;
+  longest: number;
+  lastPracticeDay?: string | null;
 }
 
 export interface UserLanguage {
@@ -77,6 +86,8 @@ export interface Sentence {
   voiceContentType?: string | null;
   language: Language;
   alignment?: string | null;
+  focusStart?: number | null;
+  focusLength?: number | null;
   country?: string | null;
   type?: string | null;
 }
@@ -129,6 +140,12 @@ export interface FinishLessonSentence {
 
 export interface FinishLessonRequest {
   sentences: FinishLessonSentence[];
+  practiceDay?: string;
+}
+
+export interface FinishLessonResponse {
+  message: string;
+  streak?: Streak | null;
 }
 
 export interface RemoveUserLanguageResponse {

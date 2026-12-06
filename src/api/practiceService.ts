@@ -1,6 +1,6 @@
 import { apiGet, apiPost } from "./client";
 import { answersMatch, collapseSpace } from "../lib/text";
-import { Language, SentencesResponse, VerifySentenceResponse } from "../types/api";
+import { FinishLessonResponse, Language, SentencesResponse, VerifySentenceResponse } from "../types/api";
 import { PracticeSentence } from "../types/practice";
 
 const LOWEST_TRANSLATION_SCORE_MISTAKES = 4;
@@ -51,14 +51,15 @@ export async function verifySentence(
   };
 }
 
-export function finishLesson(sentences: PracticeSentence[]) {
-  return apiPost<{ message: string }>("/finishlesson", {
+export function finishLesson(sentences: PracticeSentence[], practiceDay?: string) {
+  return apiPost<FinishLessonResponse>("/finishlesson", {
     sentences: sentences.map((sentence) => ({
       language: sentence.language,
       mistakes: sentence.mistakes,
       type: sentence.type,
       word: sentence.word,
     })),
+    ...(practiceDay ? { practiceDay } : {}),
   });
 }
 

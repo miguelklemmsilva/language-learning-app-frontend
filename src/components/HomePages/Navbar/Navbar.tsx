@@ -12,7 +12,7 @@ export default function Navbar() {
     <div className="tabbar">
       <nav aria-label="Main">
         {TABS.map((tab) => (
-          <NavLink key={tab.to} to={tab.to} className={({ isActive }) => (isActive ? "tab active" : "tab")}>
+          <NavLink key={tab.to} to={tab.to} className={tabClass}>
             <Icon name={tab.icon} size={22} />
             {tab.label}
           </NavLink>
@@ -20,4 +20,9 @@ export default function Navbar() {
       </nav>
     </div>
   );
+}
+
+function tabClass({ isActive }: { isActive: boolean }) {
+  if (isActive) return "tab active";
+  return "tab";
 }

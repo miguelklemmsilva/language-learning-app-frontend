@@ -9,25 +9,44 @@ type WordRowProps = {
 
 export function WordRow({ word, onDelete }: WordRowProps) {
   const due = word.minutesUntilDue <= 0;
-  const box = word.boxNumber > 0 ? `Box ${word.boxNumber}` : "New";
 
   return (
     <div className="word-row">
       <div className="word-copy">
         <strong>{word.word}</strong>
         <span>
-          {box}
-          {word.category ? ` · ${word.category}` : ""}
+          <BoxLabel boxNumber={word.boxNumber} />
+          <CategoryLabel category={word.category} />
           {" · "}
           {formatMinutes(word.minutesUntilDue)}
         </span>
       </div>
-      {due ? <span className="pill">Due</span> : null}
-      {onDelete ? (
-        <button type="button" className="icon-button bad-text" aria-label={`Remove ${word.word}`} onClick={() => onDelete(word)}>
-          <Icon name="trash" size={20} />
-        </button>
-      ) : null}
+      <DuePill due={due} />
+      <DeleteWord word={word} onDelete={onDelete} />
     </div>
+  );
+}
+
+function BoxLabel({ boxNumber }: { boxNumber: number }) {
+  if (boxNumber > 0) return <>{`Box ${boxNumber}`}</>;
+  return <>New</>;
+}
+
+function CategoryLabel({ category }: { category?: string | null }) {
+  if (!category) return null;
+  return <>{` · ${category}`}</>;
+}
+
+function DuePill({ due }: { due: boolean }) {
+  if (!due) return null;
+  return <span className="pill">Due</span>;
+}
+
+function DeleteWord({ word, onDelete }: { word: Word; onDelete?: (word: Word) => void }) {
+  if (!onDelete) return null;
+  return (
+    <button type="button" className="icon-button bad-text" aria-label={`Remove ${word.word}`} onClick={() => onDelete(word)}>
+      <Icon name="trash" size={20} />
+    </button>
   );
 }

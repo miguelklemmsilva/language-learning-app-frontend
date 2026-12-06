@@ -1,9 +1,11 @@
+type ButtonTone = "primary" | "danger" | "quiet";
+
 type PrimaryButtonProps = {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   loading?: boolean;
-  tone?: "primary" | "danger" | "quiet";
+  tone?: ButtonTone;
 };
 
 export function PrimaryButton({
@@ -20,7 +22,13 @@ export function PrimaryButton({
       disabled={disabled || loading}
       onClick={onClick}
     >
-      {loading ? <span className={`spinner small ${tone === "quiet" ? "" : "on-primary"}`} /> : label}
+      <ButtonFace loading={loading} label={label} tone={tone} />
     </button>
   );
+}
+
+function ButtonFace({ loading, label, tone }: { loading: boolean; label: string; tone: ButtonTone }) {
+  if (!loading) return <>{label}</>;
+  if (tone === "quiet") return <span className="spinner small" />;
+  return <span className="spinner small on-primary" />;
 }

@@ -285,13 +285,88 @@ export function alignedHint(
     return hintPhrase(original, selected, originalWords);
 }
 
+export type TextRange = {
+    start: number;
+    end: number;
+};
+
+export function originalFocusRanges(
+    text: string,
+    focusStart?: number | null,
+    focusLength?: number | null,
+): TextRange[] {
+    if (!text || focusStart == null || focusLength == null || focusStart < 0 || focusLength <= 0) return [];
+    const start = Math.min(focusStart, text.length);
+    const end = Math.min(text.length, start + focusLength);
+    if (end <= start) return [];
+    return [{ start, end: end - 1 }];
+}
+
+export function translationFocusRanges(
+    original: string,
+    alignment?: string | null,
+    focusStart?: number | null,
+    focusLength?: number | null,
+): TextRange[] {
+    const focus = originalFocusRanges(original, focusStart, focusLength);
+    if (focus.length === 0) return [];
+    return parseAlignment(alignment).flatMap((range) => {
+        const hit = focus.some((item) => overlapLength(item.start, item.end, range.original.start, range.original.end) > 0);
+        return hit ? [range.translated] : [];
+    });
+}
+
+export function highlightedParts(text: string, ranges: TextRange[]) {
+    const merged = mergeRanges(ranges, text.length);
+    if (!text || merged.length === 0) return [{ text, practice: false }];
+    const parts: { text: string; practice: boolean }[] = [];
+    let cursor = 0;
+    for (const range of merged) {
+        if (range.start > cursor) parts.push({ text: text.slice(cursor, range.start), practice: false });
+        const end = range.end + 1;
+        parts.push({ text: text.slice(range.start, end), practice: true });
+        cursor = end;
+    }
+    if (cursor < text.length) parts.push({ text: text.slice(cursor), practice: false });
+    return parts.filter((part) => part.text.length > 0);
+}
+
+function mergeRanges(ranges: TextRange[], length: number) {
+    const sorted = ranges
+        .map((range) => ({
+            start: Math.max(0, range.start),
+            end: Math.min(length - 1, range.end),
+        }))
+        .filter((range) => range.end >= range.start && Number.isFinite(range.start) && Number.isFinite(range.end))
+        .sort((left, right) => left.start - right.start || left.end - right.end);
+    const merged: TextRange[] = [];
+    for (const range of sorted) {
+        const last = merged[merged.length - 1];
+        if (!last || range.start > last.end + 1) merged.push({ ...range });
+        else last.end = Math.max(last.end, range.end);
+    }
+    return merged;
+}
+
+function rangeCovers(start: number, end: number, ranges: TextRange[]) {
+    return ranges.some((range) => overlapLength(start, end, range.start, range.end) > 0);
+}
+
 export type PromptPart = {
     text: string;
     hint?: string;
+    practice?: boolean;
 };
 
-export function alignedPromptParts(translation: string, original: string, alignment?: string | null) {
+export function alignedPromptParts(
+    translation: string,
+    original: string,
+    alignment?: string | null,
+    focusStart?: number | null,
+    focusLength?: number | null,
+) {
     const ranges = parseAlignment(alignment);
+    const practiceRanges = translationFocusRanges(original, alignment, focusStart, focusLength);
     const tokens = translation.split(/(\s+)/);
     const parts: PromptPart[] = [];
     let cursor = 0;
@@ -306,7 +381,8 @@ export function alignedPromptParts(translation: string, original: string, alignm
         }
 
         const hint = alignedHint(original, translation, ranges, start, end);
-        parts.push(hint ? { text: token, hint } : { text: token });
+        const practice = rangeCovers(start, end, practiceRanges);
+        parts.push(hint ? { text: token, hint, practice } : { text: token, practice });
     }
 
     return mergeSharedHints(parts);
@@ -324,8 +400,8 @@ function mergeSharedHints(parts: PromptPart[]) {
         let splitAt = merged.length;
         while (splitAt > 0 && !merged[splitAt - 1].text.trim()) splitAt -= 1;
         const previous = splitAt > 0 ? merged[splitAt - 1] : undefined;
-        if (!previous?.hint || previous.hint !== part.hint) {
-            merged.push({ text: part.text, hint: part.hint });
+        if (!previous?.hint || previous.hint !== part.hint || Boolean(previous.practice) !== Boolean(part.practice)) {
+            merged.push({ text: part.text, hint: part.hint, practice: part.practice });
             continue;
         }
 

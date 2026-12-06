@@ -19,14 +19,8 @@ export default function RootNavigator() {
   return (
     <Routes>
       <Route element={<AuthLayout />}>
-        <Route
-          path="/"
-          element={authStatus === "authenticated" ? <Navigate to="/home" replace /> : <LandingPage />}
-        />
-        <Route
-          path="/sign-in"
-          element={authStatus === "authenticated" ? <Navigate to="/home" replace /> : <SignInPage />}
-        />
+        <Route path="/" element={<PublicHome authStatus={authStatus} />} />
+        <Route path="/sign-in" element={<PublicSignIn authStatus={authStatus} />} />
       </Route>
       <Route element={<RequireAuth authStatus={authStatus} />}>
         <Route element={<AuthenticatedLayout />}>
@@ -44,9 +38,24 @@ export default function RootNavigator() {
           <Route path="/practice" element={<Practice />} />
         </Route>
       </Route>
-      <Route path="*" element={<Navigate to={authStatus === "authenticated" ? "/home" : "/"} replace />} />
+      <Route path="*" element={<FallbackRoute authStatus={authStatus} />} />
     </Routes>
   );
+}
+
+function PublicHome({ authStatus }: { authStatus: string }) {
+  if (authStatus === "authenticated") return <Navigate to="/home" replace />;
+  return <LandingPage />;
+}
+
+function PublicSignIn({ authStatus }: { authStatus: string }) {
+  if (authStatus === "authenticated") return <Navigate to="/home" replace />;
+  return <SignInPage />;
+}
+
+function FallbackRoute({ authStatus }: { authStatus: string }) {
+  if (authStatus === "authenticated") return <Navigate to="/home" replace />;
+  return <Navigate to="/" replace />;
 }
 
 function RequireAuth({ authStatus }: { authStatus: string }) {
